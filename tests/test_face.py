@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-BUILD = Path(__file__).resolve().parents[1] / 'skills/lowpoly-face-glb/scripts/build_face.py'
+BUILD = Path(__file__).resolve().parents[1] / 'lowpoly-face-glb/scripts/build_face.py'
 
 
 class FaceTest(unittest.TestCase):
