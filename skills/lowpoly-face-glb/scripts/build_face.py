@@ -21,7 +21,7 @@ from shapely import contains_xy
 import pygltflib as G
 
 def merge(a, b):
-    return {k: merge(a[k], b[k]) if k in b and isinstance(a[k], dict) and isinstance(b[k], dict) else b.get(k, a.get(k)) for k in {**a, **b}}
+    return {k: merge(a[k], b[k]) if isinstance(a.get(k), dict) and isinstance(b.get(k), dict) else b.get(k, a.get(k)) for k in {**a, **b}}
 def glb_path(s):
     p = Path(s)
     if p.suffix.lower() != '.glb': raise argparse.ArgumentTypeError('出力先は .glb にする')
@@ -30,6 +30,11 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('config', type=Path, help='設定 JSON'); ap.add_argument('out', type=glb_path, help='出力先の .glb')
 ARGS = ap.parse_args()
 C = merge(json.loads((Path(__file__).parent.parent / 'assets/default.json').read_text()), json.loads(ARGS.config.read_text()))
+if not 0 < C['nose']['width'] < float('inf'): ap.error('nose.width は 0 より大きくする（鼻の出っ張りをなくすなら nose.height を 0 にする）')
+for p in C['parts']:
+    for s in p['shapes']:
+        n = s.get('segments', 8)
+        if type(n) is not int or not 2 <= n <= 256: ap.error(f"{p['name']} の segments は 2〜256 の整数にする")
 YT, YB, PX, D0 = 395.4, 724.6, 3.292, 299.2
 xy = lambda p: np.array(p, float) * PX + [0, YT]
 prof = lambda p: [(YT + y * PX, D0 + d * PX) for y, d in p]
@@ -143,7 +148,7 @@ def shape(s):
     return band(exy(s['a']), exy(s['b']), -s['lift'][0] * PX, -s['lift'][1] * PX, s.get('segments', 8))
 
 def iris_png():
-    """瞳のテクスチャ。中心(0,0)・半径1・y下向きの座標で、下の層から順に塗る"""
+    """瞳のテクスチャ。中心(0,0)・半径1・x は正面から見て右・y は下が正の座標で、下の層から順に塗る"""
     I = C['iris']
     if I.get('image'):  # 正方形の画像をそのまま使う（パスは設定 JSON からの相対）
         im = Image.open(ARGS.config.parent / I['image']).convert('RGB').resize((512, 512), Image.LANCZOS)
@@ -161,7 +166,7 @@ def eye_parts():
     (cx, cy), (rx, ry), N = exy(C['eye']['iris_center']), np.array(C['eye']['iris_radius']) * ES, 16
     a = 2 * np.pi * np.arange(N) / N; c, s = np.cos(a), np.sin(a)  # わずかに凸の円盤
     V = np.r_[[(cx, cy, IRIS_Z)], np.c_[cx + rx * c, cy + ry * s, IRIS_Z + 1.5 + .2 * rx * c]]
-    U = np.r_[[(.5, .5)], np.c_[.5 - c / 2, .5 + s / 2]]; T = [(0, 1 + j, 1 + (j + 1) % N) for j in range(N)]
+    U = np.r_[[(.5, .5)], np.c_[.5 + c / 2, .5 + s / 2]]; T = [(0, 1 + j, 1 + (j + 1) % N) for j in range(N)]
     iris = (np.array(V), np.array(T), np.array(U))
     o = eye_c + (opening - eye_c) * 1.03; W_, TW = patch(o, 0); W_[:, 2] = white_depth(W_[:, 0], W_[:, 1])
     return iris, (W_, TW)
@@ -173,7 +178,7 @@ def orient(V, T, ref=None):
     n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); c = V[T].mean(1)
     want = np.broadcast_to([0, 0, 1.], n.shape) if ref is None else c - ref
     f = (n * want).sum(1) < 0; T = T.copy(); T[f] = T[f][:, ::-1]; return T
-def mirror(V, T, U=None):
+def mirror(V, T, U=None):  # UV の横を反転し、瞳の絵が両目とも正面から見て同じ向きになるようにする
     M = V * [-1, 1, 1]; same = np.abs(V[:, 0]) < 1e-9; idx = np.arange(len(V)) + len(V); idx[same] = np.where(same)[0]
     A, F = np.r_[V, M], np.r_[T, idx[T][:, ::-1]]; u, inv = np.unique(F, return_inverse=True)
     return A[u], inv.reshape(-1, 3), None if U is None else np.r_[U, U * [-1, 1] + [1, 0]][u]
@@ -198,6 +203,7 @@ def main(out):
     root = G.Node(name='Face', children=[]); g.nodes.append(root); total = 0
     def add(name, V, T, color, U=None, tex=False, double=False, unlit=True):
         nonlocal total
+        if len(V) > 65535: ap.error(f'{name} の頂点が多すぎる（{len(V)}、上限 65535）')
         c = [(v / 255 / 12.92 if v <= 10 else ((v / 255 + .055) / 1.055) ** 2.4) for v in color] + [1.0]
         pbr = G.PbrMetallicRoughness(baseColorFactor=c, metallicFactor=0, roughnessFactor=.9)
         if tex: pbr.baseColorTexture = G.TextureInfo(index=0)

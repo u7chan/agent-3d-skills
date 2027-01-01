@@ -33,7 +33,7 @@ description: 参考画像や要望から、アニメ調の顔（頭部・髪な�
    $K/scripts/shot.sh http://localhost:ポート $W/shots
    ```
 5. `sheet.png`・`wire.png`・`close.png` を必ず見て、参考画像と並べて比べる。下の「崩れやすい所」を確かめ、直したら 3 から繰り返す。
-6. 完成した GLB と face.json をユーザーのプロジェクトに置く。三角形数・サイズ・参考画像と違う所・推測した所を伝える。コミットは頼まれたときだけ。
+6. 完成した GLB と face.json をユーザーのプロジェクトに置く。`iris.image` を使ったときは画像も一緒に置き、face.json のパスを置き場所からの相対パスに直して、そこから再生成できることを確かめる。三角形数・サイズ・参考画像と違う所・推測した所を伝える。コミットは頼まれたときだけ。
 
 ## 設定
 
@@ -43,16 +43,16 @@ description: 参考画像や要望から、アニメ調の顔（頭部・髪な�
 |---|---|
 | `head` | `width`=[y, 半幅]、`front`/`back_skull`/`back_jaw`=[y, 奥行き]、`height_m`=頭の高さ(m)、`origin`=原点の[y, 奥行き] |
 | `landmarks` | `eye`=[x, y]、`nose_y`、`mouth_y`、`jaw_y`（首の付け根の高さ）。凹凸と頂点の列もここに付いてくる |
-| `nose` / `mouth` | `height`・`width`（倍率） / `half_width`・`thickness` |
+| `nose` / `mouth` | `height`・`width`（倍率、0 より大きく。出っ張りをなくすなら `height` を 0） / `half_width`・`thickness` |
 | `eye` | `scale`=目・まつ毛・眉をまとめて拡大、`opening`=目の穴、`iris_center`・`iris_radius`、`iris_inset`=瞳の奥まり |
 | `iris` | 瞳の絵。`outline`（縁の色）→`inner`→`layers` の順に塗る。`"image": "iris.png"` で正方形の画像も使える |
 | `colors` | `skin` / `eyelid_rim` / `eye_white` / `mouth` |
 | `parts` | まつ毛・二重線・眉など、顔に貼る部品 |
 
 - **`eye` と `parts` の座標は `landmarks.eye` からの相対値**で、x は外側（耳側）が正。`--eye` の目盛りをそのまま書ける。
-- `parts` の形は2種類。`band`=曲線 `a` と `b`（同じ向きに並べる）の間の帯、`patch`=多角形。`lift` は肌からの浮き。
+- `parts` の形は2種類。`band`=曲線 `a` と `b`（同じ向きに並べる）の間の帯、`patch`=多角形。`lift` は肌からの浮き。`segments` は帯の分割数（2〜256）。
 - `parts` はリストなので、1つ変えるときも default.json から全部写して直す。
-- `iris` の座標は中心 0・半径 1、y は下向き、x は外側が正。`layers` は `oval`（`center`, `radius`）と `below`（`y` より下、`curve` で境目を曲げる）。左右で鏡写しになるので、ハイライトも対称になる。
+- `iris` の座標は中心 0・半径 1、y は下向き、x は正面から見て右が正（`eye`・`parts` と違い、左右の目で同じ向き）。`layers` は `oval`（`center`, `radius`）と `below`（`y` より下、`curve` で境目を曲げる）。ハイライトは両目とも同じ側に出る。`image` の絵も両目に同じ向きで貼られる。
 
 ## 瞳・まつ毛を別の画像に合わせるとき
 
