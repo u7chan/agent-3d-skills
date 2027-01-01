@@ -24,6 +24,6 @@ Promise.all([new GLTFLoader().loadAsync('model.glb'), fetch('wire.json').then(x 
   }
   const b = document.createElement('button'); b.textContent = 'ワイヤー切替'; b.onclick = () => wires.forEach(e => e.visible = !e.visible); document.body.append(b);
   const k = new THREE.PerspectiveCamera(25, 1, .01, 10), o = new OrbitControls(k, r.domElement); const w0 = new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()).x; k.position.set(0, .62, .6).multiplyScalar(w0 / .46);
-  const f = () => { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); k.aspect = innerWidth / innerHeight; k.position.multiplyScalar(Math.max(1, 1.35 / k.aspect)); k.updateProjectionMatrix(); }; onresize = f; f();
+  let fit = 1; const f = () => { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); k.aspect = innerWidth / innerHeight; const n = Math.max(1, 1.35 / k.aspect); k.position.sub(o.target).multiplyScalar(n / fit).add(o.target); fit = n; k.updateProjectionMatrix(); }; onresize = f; f();
   r.setAnimationLoop(() => { o.update(); light(k); r.render(s, k); }); document.title = 'ok';
 });

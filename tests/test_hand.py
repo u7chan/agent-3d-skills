@@ -47,6 +47,11 @@ class HandTest(unittest.TestCase):
             'subdiv': {'subdiv': True},
             'skin': {'skin': 'pink'},
             'adjust.finger_len': {'adjust': {'finger_len': 1.1}},
+            'fingers.index の向き': {'fingers': {'index': {'tip': [84, 27.5, 1]}}},
+            'fingers.index.base': {'fingers': {'index': {'base': [84, 27.5]}}},
+            'fingers.ring.tip': {'fingers': {'ring': {'tip': [159, float('inf'), 0]}}},
+            'thumb.rings[0] の向き': {'thumb': {'rings': [[[40, 43, -5], 12, 11, 72, 6]] * 3}},
+            'palm[0]': {'palm': [[0, 0, 24]] * 6},
             '重なる': {'adjust': {'finger_width': 1.5}},
         }
         for message, config in cases.items():
@@ -57,7 +62,8 @@ class HandTest(unittest.TestCase):
                 self.assertFalse(self.out.exists())
 
     def test_t_pose_and_closed_surface(self):
-        for config in ({}, {'subdiv': 1}):
+        for level in (0, 1, 2):
+            config = {'subdiv': level}
             with self.subTest(config):
                 hands = self.meshes(config)
                 left, right = hands['Hand_L'][0], hands['Hand_R'][0]
@@ -69,6 +75,7 @@ class HandTest(unittest.TestCase):
                     edges = {e for a, b, c in triangles for e in ((a, b), (b, c), (c, a))}
                     self.assertEqual(len(edges), 3 * len(triangles))  # consistent winding
                     rim = {a for a, b in edges if (b, a) not in edges}
+                    self.assertEqual(len(rim), 20 * 2**level)
                     self.assertTrue(all(abs(vertices[i][0]) < 1e-6 for i in rim))  # open only at wrist
                     volume = 0
                     for i, j, k in triangles:

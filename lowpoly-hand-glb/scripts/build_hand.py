@@ -40,7 +40,29 @@ for k, x in [(k, C[k]) for k in ('hand_length_m', 'wrist_gap_m')] + [(f'adjust.{
 if not num(AD['thumb_open']) or not -30 <= AD['thumb_open'] <= 30: ap.error('adjust.thumb_open は -30〜30 にする')
 if type(C['subdiv']) is not int or not 0 <= C['subdiv'] <= 2: ap.error('subdiv は 0〜2 の整数にする')
 if not isinstance(C['skin'], str) or not re.fullmatch('#[0-9a-fA-F]{6}', C['skin']): ap.error('skin は #rrggbb で書く')
-if len(C['palm']) != 6: ap.error('palm は6行にする（2〜4行目に親指が付く）')
+def nums(x, n, name):
+    if not isinstance(x, list) or len(x) != n or not all(map(num, x)): ap.error(f'{name} は有限の数を{n}個並べる')
+def rows(x, name, least):
+    if not isinstance(x, list) or len(x) < least: ap.error(f'{name} は{least}行以上のリストにする')
+    return [(r, f'{name}[{i}]') for i, r in enumerate(x)]
+def heading(a, b, name):  # 真上・真下や長さ 0 では指の横方向が決まらない
+    if math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3: ap.error(f'{name} の向きが決まらない（前後の点の u, v を離す）')
+for k, f in FG.items():
+    for e in ('base', 'tip'): nums(f[e], 3, f'fingers.{k}.{e}')
+    heading(f['base'], f['tip'], f'fingers.{k}')
+for r, name in rows(C['finger_rings'], 'finger_rings', 2):
+    nums(r, 3, name)
+    if min(r[1:]) <= 0: ap.error(f'{name} の倍率は正の数にする')
+if len(rows(C['palm'], 'palm', 6)) != 6: ap.error('palm は6行にする（2〜4行目に親指が付く）')
+for r, name in rows(C['palm'], 'palm', 6):
+    nums(r, 5, name)
+    if min(r[2:]) <= 0: ap.error(f'{name} の半幅・高さ・深さは正の数にする')
+if C['palm'][0][0] != 0: ap.error('palm[0] の u は 0 にする（手首の位置）')
+for r, name in rows(C['thumb']['rings'], 'thumb.rings', 2):
+    if not isinstance(r, list) or len(r) != 5: ap.error(f'{name} は [中心, 半幅, 半厚, 向き, ひねり] にする')
+    nums(r[0], 3, f'{name} の中心'); nums(r[1:], 4, f'{name} の中心以外')
+    if min(r[1:3]) <= 0: ap.error(f'{name} の半幅・半厚は正の数にする')
+nums(C['thumb']['tip'], 3, 'thumb.tip')
 
 SHRINK = .902  # 8角形の断面が曲面化で縮む率。半径をこの分だけ太らせておく
 RINGS, PALM = C['finger_rings'], C['palm']
@@ -65,6 +87,8 @@ def thumb():
     w = 1 + (AD['thumb_width'] - 1) * k
     return [(P[i], r[1] * w[i], r[2] * w[i], r[3] + AD['thumb_open'] * k[i], r[4]) for i, r in enumerate(R)], P[-1]
 THUMB, THUMB_TIP = thumb()
+_c = [r[0] for r in THUMB] + [THUMB_TIP]
+for i in range(len(THUMB)): heading(_c[max(i - 1, 0)], _c[i + 1], f'thumb.rings[{i}]')
 COL = np.array([.90, .74, .50, .26, 0, -.26, -.50, -.74, -.90])  # 甲と掌の9列（半幅に対する比）
 # 断面の8点（外角→上→反対の角→…）: (横, 上)
 OCT = np.array([(-.76, .76), (0, 1.02), (.76, .76), (1, 0), (.76, -.74), (0, -.98), (-.76, -.74), (-1, 0)]) / SHRINK
@@ -181,6 +205,7 @@ def surface(level):
 
 def main():
     P, N, T, F = surface(C['subdiv'])
+    if not (np.isfinite(P).all() and np.isfinite(N).all()): ap.error('面がつぶれている。点が重なっていないか設定を見直す')
     if len(P) > 65535: ap.error('頂点が多すぎる')
     M = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0.]])            # (u,v,w) → (x=u, y=w, z=v)
     P, N = P @ M * C['hand_length_m'] / 170, N @ M
