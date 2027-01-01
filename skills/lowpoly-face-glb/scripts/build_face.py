@@ -9,7 +9,7 @@
 設定は assets/default.json に上書きされるので、変える項目だけ書けばよい（リストは丸ごと置き換わる）。
 内部では default を採寸した画像のピクセル単位に直して計算する。
 """
-import io, json, sys
+import argparse, io, json
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -22,15 +22,21 @@ import pygltflib as G
 
 def merge(a, b):
     return {k: merge(a[k], b[k]) if k in b and isinstance(a[k], dict) and isinstance(b[k], dict) else b.get(k, a.get(k)) for k in {**a, **b}}
-if len(sys.argv) != 3: sys.exit(__doc__)
-C = merge(json.loads((Path(__file__).parent.parent / 'assets/default.json').read_text()), json.loads(Path(sys.argv[1]).read_text()))
+def glb_path(s):
+    p = Path(s)
+    if p.suffix.lower() != '.glb': raise argparse.ArgumentTypeError('出力先は .glb にする')
+    return p
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument('config', type=Path, help='設定 JSON'); ap.add_argument('out', type=glb_path, help='出力先の .glb')
+ARGS = ap.parse_args()
+C = merge(json.loads((Path(__file__).parent.parent / 'assets/default.json').read_text()), json.loads(ARGS.config.read_text()))
 YT, YB, PX, D0 = 395.4, 724.6, 3.292, 299.2
 xy = lambda p: np.array(p, float) * PX + [0, YT]
 prof = lambda p: [(YT + y * PX, D0 + d * PX) for y, d in p]
 rgb = lambda h: tuple(int(h.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
 LM = C['landmarks']; eye_c = xy(LM['eye']); NOSE_Y, MOUTH_Y, JAW_Y = (YT + LM[k] * PX for k in ('nose_y', 'mouth_y', 'jaw_y'))
 ANCHOR = [YT, eye_c[1], NOSE_Y, MOUTH_Y, YB]; BASE = [YT, 608.0, 648.5, 680.5, YB]
-if np.any(np.diff(ANCHOR) <= 0): sys.exit('landmarks は 目 < 鼻 < 口 < 顎先(100) の順にする')
+if np.any(np.diff(ANCHOR) <= 0): ap.error('landmarks は 目 < 鼻 < 口 < 顎先(100) の順にする')
 ES = C['eye']['scale'] * PX; exy = lambda p: np.array(p, float) * ES + eye_c  # 目まわりの座標は目の中心からの相対値
 warp = lambda y: np.interp(y, ANCHOR, BASE)    # 目鼻口の高さを基準の顔に合わせる
 unwarp = lambda y: np.interp(y, BASE, ANCHOR)
@@ -140,7 +146,7 @@ def iris_png():
     """瞳のテクスチャ。中心(0,0)・半径1・y下向きの座標で、下の層から順に塗る"""
     I = C['iris']
     if I.get('image'):  # 正方形の画像をそのまま使う（パスは設定 JSON からの相対）
-        im = Image.open(Path(sys.argv[1]).parent / I['image']).convert('RGB').resize((512, 512), Image.LANCZOS)
+        im = Image.open(ARGS.config.parent / I['image']).convert('RGB').resize((512, 512), Image.LANCZOS)
     else:
         N = 2048; yy, xx = np.mgrid[0:N, 0:N] / N * 2 - 1
         oval = lambda o: np.hypot((xx - o['center'][0]) / o['radius'][0], (yy - o['center'][1]) / o['radius'][1]) < 1
@@ -221,4 +227,4 @@ def main(out):
     while len(blob) % 4: blob.append(0)
     g.buffers.append(G.Buffer(byteLength=len(blob))); g.set_binary_blob(bytes(blob)); g.save_binary(str(out)); print('total', total, 'tris ->', out)
 if __name__ == '__main__':
-    main(Path(sys.argv[2]))
+    main(ARGS.out)
