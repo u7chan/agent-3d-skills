@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy", "scipy", "pillow", "shapely", "pygltflib"]
+# dependencies = ["numpy", "scipy", "pillow", "shapely>=2.1", "pygltflib"]
 # ///
 """アニメ調の頭部（髪なし）のローポリ GLB を、設定 JSON から生成する。
   uv run --script build_face.py config.json out.glb
@@ -17,7 +17,7 @@ from scipy.interpolate import PchipInterpolator as Pchip
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import Delaunay
 from shapely.geometry import Point, Polygon
-from shapely import contains_xy
+from shapely import constrained_delaunay_triangles, contains_xy
 import pygltflib as G
 
 def merge(a, b):
@@ -30,6 +30,9 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('config', type=Path, help='設定 JSON'); ap.add_argument('out', type=glb_path, help='出力先の .glb')
 ARGS = ap.parse_args()
 C = merge(json.loads((Path(__file__).parent.parent / 'assets/default.json').read_text()), json.loads(ARGS.config.read_text()))
+height = C['head']['height_m']
+if type(height) not in (int, float) or not 0 < height < float('inf'):
+    ap.error('head.height_m は有限の正数にする')
 if not 0 < C['nose']['width'] < float('inf'): ap.error('nose.width は 0 より大きくする（鼻の出っ張りをなくすなら nose.height を 0 にする）')
 for p in C['parts']:
     for s in p['shapes']:
@@ -136,8 +139,14 @@ def head():
 
 def patch(poly, off):
     """正面図のポリゴンを三角形化して顔の表面に貼る（off=表面からの奥行き、負=手前）"""
-    pg = Polygon(poly).buffer(0); T = Delaunay(poly).simplices; c = poly[T].mean(1)
-    return np.c_[poly, depth(poly[:, 0], poly[:, 1]) + off], T[contains_xy(pg.buffer(1e-6), c[:, 0], c[:, 1])]
+    pg = Polygon(poly)
+    if not pg.is_valid or pg.is_empty:
+        ap.error('patch の輪郭は自己交差のない多角形にする')
+    # 凹んだ輪郭の辺も保持し、元の頂点順を使う（白目の奥行き計算と共通）。
+    indices = {tuple(point): i for i, point in enumerate(poly)}
+    triangles = constrained_delaunay_triangles(pg)
+    T = np.array([[indices[p] for p in t.exterior.coords[:-1]] for t in triangles.geoms])
+    return np.c_[poly, depth(poly[:, 0], poly[:, 1]) + off], T
 def band(a, b, oa, ob, n):
     """2本の曲線の間を帯でつなぐ。a と b は同じ向きに並べる"""
     P = np.r_[smooth(a, n), smooth(b, n)]
@@ -172,7 +181,7 @@ def eye_parts():
     return iris, (W_, TW)
 
 # --- GLB 出力 ---
-SC = HD['height_m'] / (YB - YT); ORG = prof([HD['origin']])[0]  # 原点は首の付け根
+SC = height / (YB - YT); ORG = prof([HD['origin']])[0]  # 原点は首の付け根
 to3 = lambda V: np.c_[V[:, 0], ORG[0] - V[:, 1], ORG[1] - V[:, 2]] * SC
 def orient(V, T, ref=None):
     n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); c = V[T].mean(1)

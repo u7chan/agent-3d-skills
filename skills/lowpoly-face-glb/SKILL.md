@@ -41,7 +41,7 @@ description: 参考画像や要望から、アニメ調の顔（頭部・髪な�
 
 | 項目 | 内容 |
 |---|---|
-| `head` | `width`=[y, 半幅]、`front`/`back_skull`/`back_jaw`=[y, 奥行き]、`height_m`=頭の高さ(m)、`origin`=原点の[y, 奥行き] |
+| `head` | `width`=[y, 半幅]、`front`/`back_skull`/`back_jaw`=[y, 奥行き]、`height_m`=頭の高さ(m、有限の正数)、`origin`=原点の[y, 奥行き] |
 | `landmarks` | `eye`=[x, y]、`nose_y`、`mouth_y`、`jaw_y`（首の付け根の高さ）。凹凸と頂点の列もここに付いてくる |
 | `nose` / `mouth` | `height`・`width`（倍率、0 より大きく。出っ張りをなくすなら `height` を 0） / `half_width`・`thickness` |
 | `eye` | `scale`=目・まつ毛・眉をまとめて拡大、`opening`=目の穴、`iris_center`・`iris_radius`、`iris_inset`=瞳の奥まり |
